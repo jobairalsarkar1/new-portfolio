@@ -31,6 +31,7 @@ function ensureContext() {
   master = context.createGain();
   master.gain.value = 0.55;
   master.connect(compressor).connect(context.destination);
+  buildPendingNotes();
   return context;
 }
 
@@ -52,10 +53,14 @@ export function onSoundChange(callback: (on: boolean) => void) {
   return () => window.removeEventListener(CHANGE_EVENT, listener);
 }
 
-// A remembered "on" still needs one gesture before the browser lets it play.
+// A remembered "on" usually still needs one click or key press before the
+// browser lets it play. Some visits are already allowed, for example after a
+// click elsewhere on the site, so ask once straight away: if the browser
+// agrees, the strings play from the first movement of the cursor.
 export function restoreSound() {
   if (!readSoundPreference()) return () => {};
   enabled = true;
+  ensureContext().resume().catch(() => {});
   const forget = () => {
     window.removeEventListener("pointerdown", unlock);
     window.removeEventListener("keydown", unlock);
@@ -95,6 +100,27 @@ export function noteFor(step: number) {
   const octave = Math.floor(step / PENTATONIC.length);
   const degree = PENTATONIC[((step % PENTATONIC.length) + PENTATONIC.length) % PENTATONIC.length];
   return 146.83 * 2 ** (octave + degree / 12);
+}
+
+const pendingNotes = new Set<number>();
+
+// Building a string takes a few milliseconds, so the notes a margin will use
+// are built in idle time instead of during the first sweep.
+export function prepareNotes(frequencies: number[]) {
+  for (const frequency of frequencies) pendingNotes.add(Math.round(frequency));
+  if (context) buildPendingNotes();
+}
+
+function buildPendingNotes() {
+  const idle = window.requestIdleCallback ?? ((callback: () => void) => window.setTimeout(callback, 50));
+  const next = () => {
+    const [frequency] = pendingNotes;
+    if (frequency === undefined || !context) return;
+    pendingNotes.delete(frequency);
+    stringBuffer(frequency);
+    idle(next);
+  };
+  idle(next);
 }
 
 // Karplus-Strong: a burst of noise fed through a delay line one period long,

@@ -1,5 +1,5 @@
 import type { CanvasSetup } from "./canvas";
-import { noteFor, panFor, pluck } from "./sound";
+import { noteFor, panFor, pluck, prepareNotes } from "./sound";
 
 const GAP = 9;
 const SEGMENTS = 34;
@@ -55,6 +55,7 @@ export function startThreads({ canvas, colors, onTheme }: CanvasSetup) {
     thread.note = noteFor(Math.round((rank / Math.max(1, byLength.length - 1)) * NOTES));
   });
   const pan = panFor(canvas);
+  prepareNotes(threads.map((thread) => thread.note));
 
   const pointer = { x: -999, y: -999, vx: 0, vy: 0, active: false };
 
