@@ -1,11 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useState, type FormEvent } from "react";
 import axios from "axios";
-import { FaTrash, FaCheckCircle, FaTimesCircle } from "react-icons/fa";
-import GradientButton from "@/components/dashboard/GradientButton";
-import ActionLoader from "@/components/loaders/ActionLoader";
-import Image from "next/image";
+import useSWR from "swr";
+import { FiPlus, FiTrash2 } from "react-icons/fi";
+import { ConfirmDialog, Empty, Modal, Notice, PageHeader, SkeletonRows, errorText } from "../_components/ui";
 
 type Skill = {
   id: string;
@@ -13,273 +12,167 @@ type Skill = {
   iconUrl: string;
   needsBg: boolean;
   priority: number;
-  createdAt: string;
+  _count: { projects: number };
 };
 
-const SkillsPage = () => {
-  const [skills, setSkills] = useState<Skill[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [deleteId, setDeleteId] = useState<null | string>(null);
-  const [form, setForm] = useState({
-    name: "",
-    iconUrl: "",
-    needsBg: false,
-    priority: 0,
-  });
-  const [deleting, setDeleting] = useState(false);
-  const [uploading, setUploading] = useState(false);
+const emptyForm = { name: "", iconUrl: "", needsBg: false, priority: 0 };
 
-  // Fetch skills
-  const fetchSkills = async () => {
-    setLoading(true);
+export default function SkillsPage() {
+  const { data, error, isLoading, mutate } = useSWR<{ data: Skill[] }>("/api/dashboard/skills");
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [toDelete, setToDelete] = useState<Skill | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const skills = data?.data ?? [];
+
+  const add = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!form.name.trim() || !form.iconUrl.trim()) return setFormError("Add a name and an icon URL.");
+    setSaving(true);
+    setFormError("");
     try {
-      const { data } = await axios.get("/api/skills");
-      if (data.success) setSkills(data.data);
+      await axios.post("/api/skills", form);
+      setMessage(`${form.name} added.`);
+      setForm(emptyForm);
+      setAdding(false);
+      await mutate();
     } catch (err) {
-      console.error(err);
+      setFormError(errorText(err, "Couldn't add the skill."));
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
-  useEffect(() => {
-    fetchSkills();
-  }, []);
-
-  // Delete skill
-  const handleDelete = async () => {
-    if (!deleteId) return;
+  const remove = async () => {
+    if (!toDelete) return;
     setDeleting(true);
     try {
-      await axios.delete(`/api/skills/${deleteId}`);
-      setDeleteId(null);
-      fetchSkills();
+      await axios.delete(`/api/skills/${toDelete.id}`);
+      setMessage(`${toDelete.name} deleted.`);
+      setToDelete(null);
+      await mutate();
     } catch (err) {
-      console.error(err);
+      setMessage(errorText(err, "Couldn't delete the skill."));
     } finally {
       setDeleting(false);
     }
   };
 
-  // Add new skill
-  const handleAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setUploading(true);
-    try {
-      const { data } = await axios.post("/api/skills", form);
-      if (data.success) {
-        setIsModalOpen(false);
-        setForm({ name: "", iconUrl: "", needsBg: false, priority: 0 });
-        fetchSkills();
-      } else {
-        alert(data.error || "Failed to add skill");
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setUploading(false);
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-black text-white p-6">
-      {/* Top Bar */}
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Skills ({skills.length})</h1>
-        <GradientButton onClick={() => setIsModalOpen(true)}>
-          + Add New
-        </GradientButton>
-      </div>
+    <>
+      <PageHeader
+        title="Skills"
+        description={data ? `${skills.length} skills. These show as tags on your projects.` : "Tags shown on your projects."}
+        actions={
+          <button className="d-btn d-btn-primary" onClick={() => setAdding(true)}>
+            <FiPlus size={16} />
+            Add skill
+          </button>
+        }
+      />
 
-      {/* Table */}
-      <div className="rounded-xl overflow-x-auto border border-zinc-800 shadow-lg bg-gradient-to-b from-zinc-950 to-zinc-900">
-        <table className="w-full text-left min-w-[600px] table-auto">
+      {message && <Notice>{message}</Notice>}
+      {error && <Notice tone="danger">Couldn&rsquo;t load skills. Refresh to try again.</Notice>}
+
+      <div className="d-table-wrap">
+        <table className="d-table" style={{ minWidth: 520 }}>
           <thead>
-            <tr className="text-xs sm:text-sm text-zinc-400 uppercase tracking-wider bg-zinc-900 border-b border-zinc-800">
-              <th className="px-4 py-3 font-semibold">Name</th>
-              <th className="px-4 py-3 font-semibold">Icon</th>
-              <th className="px-4 py-3 font-semibold">Needs Bg</th>
-              <th className="px-4 py-3 font-semibold">Priority</th>
-              <th className="px-4 py-3 font-semibold">Actions</th>
+            <tr>
+              <th>Skill</th>
+              <th className="d-num">Priority</th>
+              <th className="d-num">Used in</th>
+              <th />
             </tr>
           </thead>
-          <tbody className="text-sm sm:text-base text-zinc-300">
-            {loading ? (
-              <tr>
-                <td colSpan={5} className="text-center p-6">
-                  <ActionLoader />
+          <tbody>
+            {isLoading && <SkeletonRows cols={4} rows={8} />}
+            {skills.map((skill) => (
+              <tr key={skill.id}>
+                <td>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <span className="d-skill-icon" data-bg={skill.needsBg}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={skill.iconUrl} alt="" width={18} height={18} loading="lazy" />
+                    </span>
+                    <span style={{ fontWeight: 500 }}>{skill.name}</span>
+                    {skill.needsBg && <span className="d-badge">White background</span>}
+                  </div>
                 </td>
-              </tr>
-            ) : skills.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="text-center p-4 text-zinc-500">
-                  No skills available
+                <td className="d-num d-muted">{skill.priority}</td>
+                <td className="d-num d-muted">
+                  {skill._count.projects} {skill._count.projects === 1 ? "project" : "projects"}
                 </td>
-              </tr>
-            ) : (
-              skills.map((skill) => (
-                <tr
-                  key={skill.id}
-                  className="border-b border-zinc-800 hover:bg-zinc-800 transition duration-200"
-                >
-                  <td className="px-4 py-2.5">{skill.name}</td>
-                  <td className="px-4 py-2.5">
-                    <Image
-                      src={skill.iconUrl}
-                      alt={skill.name}
-                      width={24}
-                      height={24}
-                      className="rounded"
-                    />
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {skill.needsBg ? (
-                      <FaCheckCircle className="text-green-500 text-lg" />
-                    ) : (
-                      <FaTimesCircle className="text-red-500 text-lg" />
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">{skill.priority}</td>
-                  <td className="px-4 py-2.5">
+                <td>
+                  <div className="d-actions">
                     <button
-                      onClick={() => setDeleteId(skill.id)}
-                      className="text-red-400 hover:text-red-600 cursor-pointer"
+                      className="d-btn d-icon-btn d-danger"
+                      aria-label={`Delete ${skill.name}`}
+                      title="Delete"
+                      onClick={() => setToDelete(skill)}
                     >
-                      <FaTrash />
+                      <FiTrash2 size={16} />
                     </button>
-                  </td>
-                </tr>
-              ))
-            )}
+                  </div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
+        {data && skills.length === 0 && <Empty title="No skills yet">Add one to tag your projects.</Empty>}
       </div>
 
-      {/* Add Modal */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50"
-          onClick={() => setIsModalOpen(false)}
-        >
-          <div
-            className="backdrop-blur-xl bg-white/10 border border-white/20 p-4 rounded-xl shadow-lg w-80"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-semibold mb-4">Add New Skill</h2>
-            <form onSubmit={handleAdd} className="space-y-3">
-              <div>
-                <input
-                  type="text"
-                  value={form.name}
-                  placeholder="Skill name"
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-600 text-gray-200 placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 outline-none transition"
-                  required
-                />
-              </div>
-              <div>
-                <input
-                  type="text"
-                  value={form.iconUrl}
-                  placeholder="Icon Url"
-                  onChange={(e) =>
-                    setForm({ ...form, iconUrl: e.target.value })
-                  }
-                  className="w-full px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-600 text-gray-200 placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 outline-none transition"
-                  required
-                />
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={form.needsBg}
-                  onChange={(e) =>
-                    setForm({ ...form, needsBg: e.target.checked })
-                  }
-                  className="h-4 w-4"
-                />
-                <label className="text-gray-300">Needs Background</label>
-              </div>
-
-              {/* Priority */}
-              <div>
-                <input
-                  type="number"
-                  value={form.priority}
-                  placeholder="Priority (higher = more important)"
-                  min={0}
-                  max={1000}
-                  onChange={(e) =>
-                    setForm({ ...form, priority: Number(e.target.value) })
-                  }
-                  className="w-full px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-600 text-gray-200 placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 outline-none transition"
-                />
-              </div>
-
-              <div className="flex justify-end gap-3 mt-4">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  disabled={uploading}
-                  className={`px-4 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600 cursor-pointer ${
-                    uploading ? "cursor-not-allowed opacity-50" : ""
-                  }`}
-                >
-                  Cancel
-                </button>
-                <GradientButton type="submit" disabled={uploading}>
-                  {uploading ? (
-                    <div className="flex items-center gap-2">
-                      <ActionLoader size={5} />
-                      Saving...
-                    </div>
-                  ) : (
-                    "Save"
-                  )}
-                </GradientButton>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirm Popup */}
-      {deleteId && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-          <div className="backdrop-blur-md bg-white/10 border border-white/20 p-5 rounded-xl shadow-lg w-72">
-            <h2 className="text-lg font-semibold mb-3 text-center">
-              Delete Skill?
-            </h2>
-            <p className="text-sm text-gray-300 text-center mb-4">
-              This action cannot be undone.
-            </p>
-            <div className="flex justify-center gap-4">
-              <button
-                onClick={() => setDeleteId(null)}
-                disabled={deleting}
-                className={`px-4 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600 cursor-pointer ${
-                  deleting ? "cursor-not-allowed opacity-50" : ""
-                }`}
-              >
+      {adding && (
+        <Modal title="Add a skill" onClose={() => !saving && setAdding(false)}>
+          <form onSubmit={add} style={{ display: "grid", gap: 14 }}>
+            {formError && <Notice tone="danger">{formError}</Notice>}
+            <div>
+              <label className="d-label" htmlFor="s-name">Name</label>
+              <input id="s-name" className="d-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="PostgreSQL" autoFocus />
+            </div>
+            <div>
+              <label className="d-label" htmlFor="s-icon">Icon URL</label>
+              <input id="s-icon" className="d-input" value={form.iconUrl} onChange={(e) => setForm({ ...form, iconUrl: e.target.value })} placeholder="https://…/postgresql.svg" />
+              <p className="d-hint">Upload the icon on the Images page, then paste its link here.</p>
+            </div>
+            <div>
+              <label className="d-label" htmlFor="s-priority">Priority</label>
+              <input id="s-priority" className="d-input" type="number" min={0} value={form.priority} onChange={(e) => setForm({ ...form, priority: Number(e.target.value) || 0 })} />
+              <p className="d-hint">Higher shows first.</p>
+            </div>
+            <label className="d-check">
+              <input type="checkbox" checked={form.needsBg} onChange={(e) => setForm({ ...form, needsBg: e.target.checked })} />
+              Show the icon on a white background (for dark logos)
+            </label>
+            <div className="d-modal-foot">
+              <button type="button" className="d-btn" onClick={() => setAdding(false)} disabled={saving}>
                 Cancel
               </button>
-              <GradientButton onClick={handleDelete} disabled={deleting}>
-                {deleting ? (
-                  <div className="flex items-center gap-2">
-                    <ActionLoader size={5} />
-                    Deleting...
-                  </div>
-                ) : (
-                  "Confirm"
-                )}
-              </GradientButton>
+              <button type="submit" className="d-btn d-btn-primary" disabled={saving}>
+                {saving ? "Adding…" : "Add skill"}
+              </button>
             </div>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
-    </div>
-  );
-};
 
-export default SkillsPage;
+      {toDelete && (
+        <ConfirmDialog
+          title={`Delete ${toDelete.name}?`}
+          description={
+            toDelete._count.projects
+              ? `It's used in ${toDelete._count.projects} ${toDelete._count.projects === 1 ? "project" : "projects"} and will be removed from them. This can't be undone.`
+              : "This can't be undone."
+          }
+          confirmLabel="Delete skill"
+          busy={deleting}
+          onConfirm={remove}
+          onClose={() => setToDelete(null)}
+        />
+      )}
+    </>
+  );
+}

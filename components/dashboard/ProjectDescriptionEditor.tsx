@@ -141,180 +141,76 @@ export default function ProjectDescriptionEditor({
     }));
   };
 
+  const modeButton = (value: EditorMode, label: string, Icon: typeof FiEdit3) => (
+    <button
+      type="button"
+      onClick={() => setMode(value)}
+      className="d-btn d-btn-sm"
+      aria-pressed={mode === value}
+      style={mode === value ? { background: "var(--d-accent-soft)", borderColor: "transparent", color: "var(--d-accent-ink)" } : undefined}
+    >
+      <Icon size={14} />
+      {label}
+    </button>
+  );
+
+  const tool = (onClick: () => void, label: string, Icon?: typeof FiEdit3) => (
+    <button type="button" onClick={onClick} className="d-btn d-btn-sm d-btn-ghost">
+      {Icon && <Icon size={14} />}
+      {label}
+    </button>
+  );
+
   return (
-    <section className="rounded-2xl border border-zinc-800 bg-zinc-950 shadow-xl shadow-black/30 overflow-hidden">
-      <div className="flex flex-col gap-4 border-b border-zinc-800 bg-zinc-950/95 p-4 lg:flex-row lg:items-center lg:justify-between">
+    <section className="d-card" style={{ padding: 0, overflow: "hidden" }}>
+      <div className="d-card-head" style={{ padding: "16px 20px", margin: 0, flexWrap: "wrap", borderBottom: "1px solid var(--d-line)" }}>
         <div>
-          <h2 className="text-lg font-semibold text-white">
-            Project Description
-          </h2>
-          <p className="mt-1 text-sm text-zinc-400">
-            Write it like a case study. The saved content stays as markdown.
+          <h2 className="d-h2">Description</h2>
+          <p className="d-small d-muted" style={{ margin: "2px 0 0" }}>
+            Written in Markdown, shown as the project&rsquo;s case study page.
           </p>
         </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setMode("write")}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-              mode === "write"
-                ? "border-indigo-400 bg-indigo-500/20 text-indigo-100"
-                : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700"
-            }`}
-          >
-            <FiEdit3 />
-            Write
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("split")}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-              mode === "split"
-                ? "border-indigo-400 bg-indigo-500/20 text-indigo-100"
-                : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700"
-            }`}
-          >
-            <FiMaximize2 />
-            Split
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("preview")}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-              mode === "preview"
-                ? "border-indigo-400 bg-indigo-500/20 text-indigo-100"
-                : "border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700"
-            }`}
-          >
-            <FiEye />
-            Preview
-          </button>
+        <div style={{ display: "flex", gap: 6 }}>
+          {modeButton("write", "Write", FiEdit3)}
+          {modeButton("split", "Split", FiMaximize2)}
+          {modeButton("preview", "Preview", FiEye)}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2 border-b border-zinc-800 bg-black/30 p-3">
-        <button
-          type="button"
-          onClick={insertHeading}
-          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-700"
-        >
-          <FiType />
-          Heading
-        </button>
-        <button
-          type="button"
-          onClick={insertBold}
-          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-700"
-        >
-          <FiBold />
-          Bold
-        </button>
-        <button
-          type="button"
-          onClick={insertList}
-          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-700"
-        >
-          <FiList />
-          List
-        </button>
-        <button
-          type="button"
-          onClick={insertLink}
-          className="inline-flex items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-700"
-        >
-          <FiLink />
-          Link
-        </button>
-        <span className="mx-1 hidden h-9 w-px bg-zinc-800 sm:block" />
-        <button
-          type="button"
-          onClick={() => insertBlock(caseStudyTemplate)}
-          className="rounded-lg border border-emerald-700/60 bg-emerald-500/10 px-3 py-2 text-sm font-semibold text-emerald-100 transition hover:border-emerald-500"
-        >
-          Case study template
-        </button>
-        <button
-          type="button"
-          onClick={() => insertBlock(featureListTemplate)}
-          className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-700"
-        >
-          Feature section
-        </button>
-        <button
-          type="button"
-          onClick={() => insertBlock(techStackTemplate)}
-          className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-200 transition hover:border-zinc-700"
-        >
-          Tech section
-        </button>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 2, padding: "8px 12px", borderBottom: "1px solid var(--d-line)" }}>
+        {tool(insertHeading, "Heading", FiType)}
+        {tool(insertBold, "Bold", FiBold)}
+        {tool(insertList, "List", FiList)}
+        {tool(insertLink, "Link", FiLink)}
+        <span style={{ width: 1, background: "var(--d-line)", margin: "4px 6px" }} />
+        {tool(() => insertBlock(caseStudyTemplate), "Case study template")}
+        {tool(() => insertBlock(featureListTemplate), "Feature section")}
+        {tool(() => insertBlock(techStackTemplate), "Tech section")}
       </div>
 
-      <div
-        className={`grid min-h-[460px] ${
-          mode === "split" ? "lg:grid-cols-2" : "grid-cols-1"
-        }`}
-      >
+      <div style={{ display: "grid", gridTemplateColumns: mode === "split" ? "repeat(auto-fit, minmax(320px, 1fr))" : "1fr", minHeight: 460 }}>
         {mode !== "preview" && (
-          <div className="border-zinc-800 lg:border-r">
-            <textarea
-              ref={textareaRef}
-              value={value}
-              onChange={(event) => onChange(event.target.value)}
-              placeholder="Write the project story here. Start with what it is, what you built, the stack, and the outcome."
-              className="min-h-[460px] w-full resize-y bg-zinc-950 p-5 text-[0.98rem] leading-7 text-zinc-100 outline-none placeholder:text-zinc-600"
-            />
-          </div>
+          <textarea
+            ref={textareaRef}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="Start with what it is, what you built, the stack, and the outcome."
+            aria-label="Project description"
+            className="d-textarea"
+            style={{ minHeight: 460, border: 0, borderRadius: 0, boxShadow: "none", background: "var(--d-raised)", padding: 20, fontSize: 15 }}
+          />
         )}
 
         {mode !== "write" && (
-          <div className="min-h-[460px] bg-zinc-900/40 p-5">
+          <div style={{ padding: 20, borderLeft: mode === "split" ? "1px solid var(--d-line)" : undefined, background: "var(--d-bg)" }}>
             {value.trim() ? (
-              <article className="space-y-4 text-zinc-200">
+              <article className="d-prose">
                 <ReactMarkdown
                   components={{
-                    h1: ({ children }) => (
-                      <h1 className="text-3xl font-bold text-white">
-                        {children}
-                      </h1>
-                    ),
-                    h2: ({ children }) => (
-                      <h2 className="pt-2 text-2xl font-bold text-white">
-                        {children}
-                      </h2>
-                    ),
-                    h3: ({ children }) => (
-                      <h3 className="text-xl font-semibold text-white">
-                        {children}
-                      </h3>
-                    ),
-                    p: ({ children }) => (
-                      <p className="leading-7 text-zinc-300">{children}</p>
-                    ),
-                    ul: ({ children }) => (
-                      <ul className="ml-5 list-disc space-y-2 text-zinc-300">
-                        {children}
-                      </ul>
-                    ),
-                    ol: ({ children }) => (
-                      <ol className="ml-5 list-decimal space-y-2 text-zinc-300">
-                        {children}
-                      </ol>
-                    ),
                     a: ({ children, href }) => (
-                      <a
-                        href={href}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-sky-300 underline underline-offset-4"
-                      >
+                      <a href={href} target="_blank" rel="noreferrer">
                         {children}
                       </a>
-                    ),
-                    strong: ({ children }) => (
-                      <strong className="font-semibold text-white">
-                        {children}
-                      </strong>
                     ),
                   }}
                 >
@@ -322,27 +218,20 @@ export default function ProjectDescriptionEditor({
                 </ReactMarkdown>
               </article>
             ) : (
-              <div className="grid min-h-[420px] place-items-center rounded-xl border border-dashed border-zinc-800 text-center">
-                <div>
-                  <p className="text-sm font-semibold text-zinc-300">
-                    Preview will appear here
-                  </p>
-                  <p className="mt-1 text-sm text-zinc-500">
-                    Use the case study template if you want a clean starting
-                    point.
-                  </p>
-                </div>
+              <div className="d-empty">
+                <strong>Preview shows here</strong>
+                Use the case study template for a clean starting point.
               </div>
             )}
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 bg-black/30 px-4 py-3 text-sm text-zinc-500">
-        <p>
-          {stats.words} words / {stats.chars} characters
-        </p>
-        <p>Recommended: overview, role, features, stack, outcome.</p>
+      <div className="d-small d-subtle" style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, padding: "10px 20px", borderTop: "1px solid var(--d-line)" }}>
+        <span>
+          {stats.words} words · {stats.chars} characters
+        </span>
+        <span>Suggested sections: overview, role, features, stack, outcome.</span>
       </div>
     </section>
   );

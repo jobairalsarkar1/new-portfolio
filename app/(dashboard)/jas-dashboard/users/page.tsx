@@ -1,161 +1,137 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
 import axios from "axios";
-import { FaTrash } from "react-icons/fa";
-import GradientButton from "@/components/dashboard/GradientButton";
-import ActionLoader from "@/components/loaders/ActionLoader";
+import useSWR from "swr";
+import { useSession } from "next-auth/react";
+import { FiTrash2 } from "react-icons/fi";
+import { ConfirmDialog, Empty, Notice, PageHeader, SkeletonRows, errorText, formatDate } from "../_components/ui";
 
-type User = {
-  id: string;
-  name: string | null;
-  email: string;
-  role: "ADMIN" | "HELPER" | "CLIENT";
-  createdAt: string;
-};
+type Role = "ADMIN" | "HELPER" | "CLIENT";
+type User = { id: string; name: string | null; email: string; role: Role; createdAt: string };
 
-const UsersPage = () => {
-  const [users, setUsers] = useState<User[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
+const ROLE_LABEL: Record<Role, string> = { ADMIN: "Admin", HELPER: "Helper", CLIENT: "Client" };
 
-  const fetchUsers = async () => {
-    setLoading(true);
+export default function UsersPage() {
+  const { data: session } = useSession();
+  const { data, error, isLoading, mutate } = useSWR<{ data: User[] }>("/api/users");
+  const [toDelete, setToDelete] = useState<User | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const users = data?.data ?? [];
+
+  const changeRole = async (user: User, role: Role) => {
+    setMessage("");
     try {
-      const { data } = await axios.get("/api/users");
-      if (data.success) setUsers(data.data);
+      await axios.patch(`/api/users/${user.id}`, { role });
+      setMessage(`${user.name || user.email} is now ${ROLE_LABEL[role].toLowerCase()}.`);
+      await mutate();
     } catch (err) {
-      console.error(err);
+      setMessage(errorText(err, "Couldn't change the role."));
+    }
+  };
+
+  const remove = async () => {
+    if (!toDelete) return;
+    setBusy(true);
+    try {
+      await axios.delete(`/api/users/${toDelete.id}`);
+      setMessage(`${toDelete.name || toDelete.email} removed.`);
+      setToDelete(null);
+      await mutate();
+    } catch (err) {
+      setMessage(errorText(err, "Couldn't remove the user."));
     } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  const handleRoleChange = async (id: string, role: User["role"]) => {
-    try {
-      await axios.patch(`/api/users/${id}`, { role });
-      fetchUsers();
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    try {
-      await axios.delete(`/api/users/${deleteId}`);
-      setDeleteId(null);
-      fetchUsers();
-    } catch (err) {
-      console.error(err);
+      setBusy(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-black text-white p-6">
-      <h1 className="text-2xl font-bold mb-6">Users ({users.length})</h1>
+    <>
+      <PageHeader
+        title="Users"
+        description="Accounts that have signed in. Only existing accounts can sign in, and only admins can open the dashboard."
+      />
 
-      <div className="rounded-xl overflow-x-auto border border-zinc-800 shadow-lg bg-gradient-to-b from-zinc-950 to-zinc-900">
-        <table className="w-full text-left min-w-[700px] table-auto">
+      {message && <Notice>{message}</Notice>}
+      {error && <Notice tone="danger">Couldn&rsquo;t load users. Refresh to try again.</Notice>}
+
+      <div className="d-table-wrap">
+        <table className="d-table" style={{ minWidth: 560 }}>
           <thead>
-            <tr className="text-xs sm:text-sm text-zinc-400 uppercase tracking-wider bg-zinc-900 border-b border-zinc-800">
-              <th className="px-4 py-3 font-semibold">Name</th>
-              <th className="px-4 py-3 font-semibold">Email</th>
-              <th className="px-4 py-3 font-semibold">Role</th>
-              <th className="px-4 py-3 font-semibold">Actions</th>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Joined</th>
+              <th />
             </tr>
           </thead>
-          <tbody className="text-sm sm:text-base text-zinc-300">
-            {loading ? (
-              <tr>
-                <td colSpan={4} className="text-center p-6">
-                  <ActionLoader />
-                </td>
-              </tr>
-            ) : users.length === 0 ? (
-              <tr>
-                <td colSpan={4} className="text-center p-4 text-zinc-500">
-                  No users found
-                </td>
-              </tr>
-            ) : (
-              users.map((user) => (
-                <tr
-                  key={user.id}
-                  className="border-b border-zinc-800 hover:bg-zinc-800 transition duration-200"
-                >
-                  <td className="px-4 py-3">{user.name || "—"}</td>
-                  <td className="px-4 py-3">{user.email}</td>
-                  <td className="px-4 py-3">
-                    <select
-                      value={user.role}
-                      onChange={(e) =>
-                        handleRoleChange(
-                          user.id,
-                          e.target.value as User["role"]
-                        )
-                      }
-                      disabled={user.role === "ADMIN"}
-                      className={`bg-zinc-800 border border-zinc-600 rounded px-2 py-1 text-sm outline-none transition ${
-                        user.role === "ADMIN"
-                          ? "opacity-50 cursor-not-allowed"
-                          : "hover:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-                      }`}
-                    >
-                      <option value="ADMIN">ADMIN</option>
-                      <option value="HELPER">HELPER</option>
-                      <option value="CLIENT">CLIENT</option>
-                    </select>
+          <tbody>
+            {isLoading && <SkeletonRows cols={4} rows={2} />}
+            {users.map((user) => {
+              const isYou = user.email === session?.user?.email;
+              const locked = user.role === "ADMIN";
+              return (
+                <tr key={user.id}>
+                  <td>
+                    <p style={{ margin: 0, fontWeight: 500 }}>
+                      {user.name || "No name"} {isYou && <span className="d-badge d-badge-accent">You</span>}
+                    </p>
+                    <p className="d-small d-subtle" style={{ margin: 0 }}>
+                      {user.email}
+                    </p>
                   </td>
-                  <td className="px-4 py-3">
-                    {user.role === "ADMIN" ? (
-                      <span className="text-gray-500 text-xs italic">
-                        Cannot delete
-                      </span>
+                  <td>
+                    {locked ? (
+                      <span className="d-badge">Admin</span>
                     ) : (
-                      <button
-                        onClick={() => setDeleteId(user.id)}
-                        className="text-red-400 hover:text-red-600"
+                      <select
+                        className="d-select"
+                        style={{ width: 120, height: 32 }}
+                        value={user.role}
+                        onChange={(e) => changeRole(user, e.target.value as Role)}
+                        aria-label={`Role for ${user.email}`}
                       >
-                        <FaTrash />
-                      </button>
+                        <option value="ADMIN">Admin</option>
+                        <option value="HELPER">Helper</option>
+                        <option value="CLIENT">Client</option>
+                      </select>
                     )}
                   </td>
+                  <td className="d-small d-muted">{formatDate(user.createdAt)}</td>
+                  <td>
+                    <div className="d-actions">
+                      {!locked && (
+                        <button
+                          className="d-btn d-icon-btn d-danger"
+                          aria-label={`Remove ${user.email}`}
+                          title="Remove"
+                          onClick={() => setToDelete(user)}
+                        >
+                          <FiTrash2 size={16} />
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
-              ))
-            )}
+              );
+            })}
           </tbody>
         </table>
+        {data && users.length === 0 && <Empty title="No users" />}
       </div>
 
-      {/* Delete Confirm Popup */}
-      {deleteId && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-          <div className="backdrop-blur-md bg-white/10 border border-white/20 p-5 rounded-xl shadow-lg w-72">
-            <h2 className="text-lg font-semibold mb-3 text-center">
-              Delete User?
-            </h2>
-            <p className="text-sm text-gray-300 text-center mb-4">
-              This action cannot be undone.
-            </p>
-            <div className="flex justify-center gap-4">
-              <button
-                onClick={() => setDeleteId(null)}
-                className="px-4 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600"
-              >
-                Cancel
-              </button>
-              <GradientButton onClick={handleDelete}>Confirm</GradientButton>
-            </div>
-          </div>
-        </div>
+      {toDelete && (
+        <ConfirmDialog
+          title={`Remove ${toDelete.name || toDelete.email}?`}
+          description="They won't be able to sign in again. This can't be undone."
+          confirmLabel="Remove user"
+          busy={busy}
+          onConfirm={remove}
+          onClose={() => setToDelete(null)}
+        />
       )}
-    </div>
+    </>
   );
-};
-
-export default UsersPage;
+}

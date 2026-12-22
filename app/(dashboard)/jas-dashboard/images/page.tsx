@@ -1,311 +1,175 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useState, type FormEvent } from "react";
 import axios from "axios";
-import { FaCopy, FaTrash } from "react-icons/fa";
-import GradientButton from "@/components/dashboard/GradientButton";
-import ActionLoader from "@/components/loaders/ActionLoader";
-import Image from "next/image";
+import useSWR from "swr";
+import { FiCheck, FiCopy, FiTrash2, FiUpload } from "react-icons/fi";
+import { ConfirmDialog, Empty, Modal, Notice, PageHeader, Skeleton, errorText, formatDate } from "../_components/ui";
 
-type UploadedImage = {
-  id: string;
-  name: string;
-  url: string;
-  createdAt: string;
-};
+type UploadedImage = { id: string; name: string; url: string; createdAt: string };
 
-const ImagesPage = () => {
-  const [images, setImages] = useState<UploadedImage[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [form, setForm] = useState<{ file: File | null; name: string }>({
-    file: null,
-    name: "",
-  });
+const MAX_MB = 20;
+
+export default function ImagesPage() {
+  const { data, error, isLoading, mutate } = useSWR<{ data: UploadedImage[] }>("/api/images");
   const [uploading, setUploading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<{ file: File | null; name: string }>({ file: null, name: "" });
+  const [formError, setFormError] = useState("");
+  const [toDelete, setToDelete] = useState<UploadedImage | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
 
-  const fetchImages = async () => {
-    setLoading(true);
-    try {
-      const { data } = await axios.get("/api/images");
-      if (data.success) setImages(data.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
+  const images = data?.data ?? [];
+
+  const copy = async (image: UploadedImage) => {
+    await navigator.clipboard.writeText(image.url);
+    setCopied(image.id);
+    setTimeout(() => setCopied((current) => (current === image.id ? null : current)), 1500);
   };
 
-  useEffect(() => {
-    fetchImages();
-  }, []);
-
-  const handleUpload = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.file || !form.name) {
-      return alert("Please select an image and enter a name.");
-    }
-
-    if (form.file.size > 20 * 1024 * 1024) {
-      return alert("File is too large. Max size is 20MB.");
-    }
-
+  const upload = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!form.file || !form.name.trim()) return setFormError("Choose an image and give it a name.");
+    if (form.file.size > MAX_MB * 1024 * 1024) return setFormError(`That file is over ${MAX_MB} MB.`);
     setUploading(true);
-    const formData = new FormData();
-    formData.append("file", form.file);
-    formData.append("name", form.name);
-
+    setFormError("");
+    const body = new FormData();
+    body.append("file", form.file);
+    body.append("name", form.name.trim());
     try {
-      const { data } = await axios.post("/api/images", formData);
-      if (data.success) {
-        setIsModalOpen(false);
-        setForm({ file: null, name: "" });
-        fetchImages();
-      } else {
-        alert(data.error || "Upload failed");
-      }
+      await axios.post("/api/images", body);
+      setMessage(`${form.name.trim()} uploaded.`);
+      setForm({ file: null, name: "" });
+      setOpen(false);
+      await mutate();
     } catch (err) {
-      console.error(err);
-      alert("Upload error");
+      setFormError(errorText(err, "Upload failed. Try again."));
     } finally {
       setUploading(false);
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteId) return;
+  const remove = async () => {
+    if (!toDelete) return;
     setDeleting(true);
     try {
-      const { data } = await axios.delete("/api/images", {
-        data: { id: deleteId },
-      });
-      if (data.success) {
-        setDeleteId(null);
-        fetchImages();
-      } else {
-        alert(data.error || "Delete failed");
-      }
+      await axios.delete("/api/images", { data: { id: toDelete.id } });
+      setMessage(`${toDelete.name} deleted.`);
+      setToDelete(null);
+      await mutate();
     } catch (err) {
-      console.error(err);
-      alert("Delete error");
+      setMessage(errorText(err, "Couldn't delete the image."));
     } finally {
       setDeleting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-black text-white p-6">
-      {/* Top Bar */}
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Images ({images.length})</h1>
-        <GradientButton onClick={() => setIsModalOpen(true)}>
-          + Upload New
-        </GradientButton>
+    <>
+      <PageHeader
+        title="Images"
+        description={data ? `${images.length} images on Cloudinary. Copy a link to use it as a cover or an icon.` : "Images you've uploaded to Cloudinary."}
+        actions={
+          <button className="d-btn d-btn-primary" onClick={() => setOpen(true)}>
+            <FiUpload size={16} />
+            Upload image
+          </button>
+        }
+      />
+
+      {message && <Notice>{message}</Notice>}
+      {error && <Notice tone="danger">Couldn&rsquo;t load images. Refresh to try again.</Notice>}
+
+      <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))" }}>
+        {isLoading &&
+          Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="d-card" style={{ padding: 10 }}>
+              <Skeleton height={120} />
+              <div style={{ marginTop: 10 }}>
+                <Skeleton width="60%" />
+              </div>
+            </div>
+          ))}
+        {images.map((image) => (
+          <figure key={image.id} className="d-card" style={{ padding: 10, margin: 0 }}>
+            <div style={{ height: 130, borderRadius: 8, background: "var(--d-selected)", display: "grid", placeItems: "center", overflow: "hidden" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={image.url} alt={image.name} loading="lazy" style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
+            </div>
+            <figcaption style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <p className="d-truncate" style={{ margin: 0, fontSize: 14, fontWeight: 500 }} title={image.name}>
+                  {image.name}
+                </p>
+                <p className="d-small d-subtle" style={{ margin: 0 }}>
+                  {formatDate(image.createdAt)}
+                </p>
+              </div>
+              <button className="d-btn d-icon-btn" onClick={() => copy(image)} aria-label={`Copy link for ${image.name}`} title="Copy link">
+                {copied === image.id ? <FiCheck size={16} style={{ color: "var(--d-ok)" }} /> : <FiCopy size={16} />}
+              </button>
+              <button className="d-btn d-icon-btn d-danger" onClick={() => setToDelete(image)} aria-label={`Delete ${image.name}`} title="Delete">
+                <FiTrash2 size={16} />
+              </button>
+            </figcaption>
+          </figure>
+        ))}
       </div>
-
-      {/* Table */}
-      <div className="rounded-xl overflow-x-auto border border-zinc-800 shadow-lg bg-gradient-to-b from-zinc-950 to-zinc-900">
-        <table className="w-full text-left min-w-[800px] table-auto">
-          <thead>
-            <tr className="text-xs sm:text-sm text-zinc-400 uppercase tracking-wider bg-zinc-900 border-b border-zinc-800">
-              <th className="px-4 py-3 font-semibold">Name</th>
-              <th className="px-4 py-3 font-semibold">Preview</th>
-              <th className="px-4 py-3 font-semibold">URL</th>
-              <th className="px-4 py-3 font-semibold">Uploaded</th>
-              <th className="px-4 py-3 font-semibold">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="text-sm sm:text-base text-zinc-300">
-            {loading ? (
-              <tr>
-                <td colSpan={5} className="text-center p-6">
-                  <ActionLoader />
-                </td>
-              </tr>
-            ) : images.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="text-center p-4 text-zinc-500">
-                  No images uploaded
-                </td>
-              </tr>
-            ) : (
-              images.map((image) => (
-                <tr
-                  key={image.id}
-                  className="border-b border-zinc-800 hover:bg-zinc-800 transition duration-200"
-                >
-                  <td className="px-4 py-3">{image.name}</td>
-                  <td className="px-4 py-3">
-                    <Image
-                      src={image.url}
-                      alt={image.name}
-                      width={64}
-                      height={64}
-                      className="rounded object-cover"
-                    />
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2 max-w-[220px]">
-                      <span
-                        title={image.url}
-                        className="truncate max-w-[180px] text-indigo-400 hover:underline cursor-pointer"
-                        onClick={() => navigator.clipboard.writeText(image.url)}
-                      >
-                        {image.url}
-                      </span>
-                      <button
-                        onClick={() => navigator.clipboard.writeText(image.url)}
-                        title="Copy URL"
-                        className="text-gray-400 hover:text-indigo-400 transition cursor-copy"
-                      >
-                        <FaCopy className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-zinc-400 text-sm">
-                    {new Date(image.createdAt).toLocaleDateString()}
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      onClick={() => setDeleteId(image.id)}
-                      className="text-red-400 hover:text-red-600 cursor-pointer"
-                    >
-                      <FaTrash />
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Upload Modal */}
-      {isModalOpen && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50"
-          onClick={() => setIsModalOpen(false)}
-        >
-          <div
-            className="backdrop-blur-xl bg-white/10 border border-white/20 p-4 rounded-xl shadow-lg w-80"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-semibold mb-4">Upload Image</h2>
-            <form onSubmit={handleUpload} className="space-y-3">
-              {/* Name Input */}
-              <div>
-                <input
-                  type="text"
-                  placeholder="Image name"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className="w-full px-3 py-1.5 rounded-lg bg-gray-800 border border-gray-600 text-gray-200 placeholder-gray-400 focus:ring-1 focus:ring-indigo-500 outline-none transition"
-                  required
-                />
-              </div>
-
-              {/* File Input */}
-              <div className="space-y-1">
-                <label className="block text-sm text-gray-300">
-                  Image file (max 20MB)
-                </label>
-                <div className="relative flex items-center justify-between rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 hover:border-indigo-500 transition">
-                  <span className="text-sm text-gray-400 truncate">
-                    {form.file ? form.file.name : "No file chosen"}
-                  </span>
-                  <label className="cursor-pointer text-indigo-400 text-sm font-medium ml-4 hover:underline">
-                    Choose File
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          file: e.target.files?.[0] || null,
-                        })
-                      }
-                      className="hidden"
-                      required
-                    />
-                  </label>
-                </div>
-                {form.file && (
-                  <p className="text-xs text-gray-400 mt-1">
-                    Size: {(form.file.size / (1024 * 1024)).toFixed(2)} MB
-                  </p>
-                )}
-              </div>
-
-              {/* Buttons */}
-              <div className="flex justify-end gap-3 mt-4">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  disabled={uploading}
-                  className={`px-4 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600 cursor-pointer ${
-                    uploading ? "cursor-not-allowed opacity-50" : ""
-                  }`}
-                >
-                  Cancel
-                </button>
-                <GradientButton type="submit" disabled={uploading}>
-                  {uploading ? (
-                    <div className="flex items-center gap-2">
-                      <ActionLoader size={5} />
-                      Uploading...
-                    </div>
-                  ) : (
-                    "Upload"
-                  )}
-                </GradientButton>
-              </div>
-            </form>
-          </div>
+      {data && images.length === 0 && (
+        <div className="d-card">
+          <Empty title="No images yet">Upload one to get a link you can use anywhere on the site.</Empty>
         </div>
       )}
 
-      {/* Delete Confirm Modal */}
-      {deleteId && (
-        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-          <div className="backdrop-blur-md bg-white/10 border border-white/20 p-5 rounded-xl shadow-lg w-72">
-            <h2 className="text-lg font-semibold mb-3 text-center">
-              Delete Image?
-            </h2>
-            <p className="text-sm text-gray-300 text-center mb-4">
-              This action cannot be undone.
-            </p>
-            <div className="flex justify-center gap-4">
-              <button
-                onClick={() => setDeleteId(null)}
-                disabled={deleting}
-                className={`px-4 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600 cursor-pointer ${
-                  deleting ? "cursor-not-allowed opacity-50" : ""
-                }`}
-              >
+      {open && (
+        <Modal title="Upload an image" onClose={() => !uploading && setOpen(false)}>
+          <form onSubmit={upload} style={{ display: "grid", gap: 14 }}>
+            {formError && <Notice tone="danger">{formError}</Notice>}
+            <div>
+              <label className="d-label" htmlFor="i-name">Name</label>
+              <input id="i-name" className="d-input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="PostgreSQL icon" autoFocus />
+            </div>
+            <div>
+              <label className="d-label" htmlFor="i-file">Image</label>
+              <input
+                id="i-file"
+                className="d-input"
+                style={{ paddingTop: 6 }}
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  setForm((current) => ({ file, name: current.name || (file ? file.name.replace(/\.[^.]+$/, "") : "") }));
+                }}
+              />
+              <p className="d-hint">
+                {form.file ? `${(form.file.size / (1024 * 1024)).toFixed(2)} MB` : `Up to ${MAX_MB} MB.`}
+              </p>
+            </div>
+            <div className="d-modal-foot">
+              <button type="button" className="d-btn" onClick={() => setOpen(false)} disabled={uploading}>
                 Cancel
               </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="px-4 py-1.5 rounded bg-red-600 hover:bg-red-500 cursor-pointer"
-              >
-                {deleting ? (
-                  <div className="flex items-center gap-2">
-                    <ActionLoader size={5} />
-                    Deleting...
-                  </div>
-                ) : (
-                  "Delete"
-                )}
+              <button type="submit" className="d-btn d-btn-primary" disabled={uploading}>
+                {uploading ? "Uploading…" : "Upload"}
               </button>
             </div>
-          </div>
-        </div>
+          </form>
+        </Modal>
       )}
-    </div>
-  );
-};
 
-export default ImagesPage;
+      {toDelete && (
+        <ConfirmDialog
+          title={`Delete ${toDelete.name}?`}
+          description="Anything on the site that uses this link will show a broken image. This can't be undone."
+          confirmLabel="Delete image"
+          busy={deleting}
+          onConfirm={remove}
+          onClose={() => setToDelete(null)}
+        />
+      )}
+    </>
+  );
+}

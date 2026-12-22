@@ -1,321 +1,198 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import axios from "axios";
-import { FaTrash, FaEye, FaEdit } from "react-icons/fa";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
-import GradientButton from "@/components/dashboard/GradientButton";
-import ActionLoader from "@/components/loaders/ActionLoader";
+import useSWR from "swr";
+import ReactMarkdown from "react-markdown";
+import { FiEdit2, FiExternalLink, FiEye, FiPlus, FiTrash2 } from "react-icons/fi";
+import { ConfirmDialog, Empty, Modal, Notice, PageHeader, Skeleton, SkeletonRows, errorText, formatDate } from "../_components/ui";
 
-// Markdown preview
-const MarkdownPreview = dynamic(() => import("@uiw/react-markdown-preview"), {
-  ssr: false,
-});
-
-type Skill = {
+type ProjectRow = {
   id: string;
   name: string;
-  iconUrl: string;
-  needsBg: boolean;
+  slug: string;
+  coverImage: string;
+  heroImage: string | null;
+  link: string | null;
+  gitLink: string | null;
   priority: number;
+  updatedAt: string;
+  _count: { skills: number };
 };
 
-type Project = {
-  id: string;
+type ProjectDetail = {
   name: string;
-  coverImage: string;
-  heroImage?: string;
+  description: string;
   link?: string;
   gitLink?: string;
-  canContact: boolean;
-  description: string;
-  priority: number;
-  createdAt: string;
-  skills: Skill[];
+  skills: { id: string; name: string }[];
 };
 
-const ProjectsPage = () => {
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [viewProject, setViewProject] = useState<Project | null>(null);
+function ProjectPreview({ id, onClose }: { id: string; onClose: () => void }) {
+  const { data, error } = useSWR<{ data: ProjectDetail }>(`/api/projects/${id}`);
+  const project = data?.data;
+
+  return (
+    <Modal title={project?.name ?? "Project"} onClose={onClose} wide>
+      {error && <Notice tone="danger">Couldn&rsquo;t load this project.</Notice>}
+      {!project && !error && (
+        <div style={{ display: "grid", gap: 10 }}>
+          <Skeleton width="60%" />
+          <Skeleton />
+          <Skeleton width="80%" />
+        </div>
+      )}
+      {project && (
+        <>
+          {project.skills.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 16 }}>
+              {project.skills.map((skill) => (
+                <span key={skill.id} className="d-badge">
+                  {skill.name}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="d-prose">
+            <ReactMarkdown>{project.description}</ReactMarkdown>
+          </div>
+        </>
+      )}
+      <div className="d-modal-foot">
+        <button className="d-btn" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+export default function ProjectsPage() {
+  const { data, error, isLoading, mutate } = useSWR<{ data: ProjectRow[] }>("/api/dashboard/projects");
+  const [viewId, setViewId] = useState<string | null>(null);
+  const [toDelete, setToDelete] = useState<ProjectRow | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const router = useRouter();
+  const [message, setMessage] = useState("");
 
-  // Fetch projects
-  const fetchProjects = async () => {
-    setLoading(true);
-    try {
-      const { data } = await axios.get("/api/projects");
-      if (data.success) setProjects(data.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const projects = data?.data ?? [];
 
-  useEffect(() => {
-    fetchProjects();
-  }, []);
-
-  // Delete project
-  const handleDelete = async () => {
-    if (!deleteId) return;
+  const remove = async () => {
+    if (!toDelete) return;
     setDeleting(true);
     try {
-      await axios.delete(`/api/projects/${deleteId}`);
-      setDeleteId(null);
-      fetchProjects();
+      await axios.delete(`/api/projects/${toDelete.id}`);
+      setMessage(`${toDelete.name} deleted.`);
+      setToDelete(null);
+      await mutate();
     } catch (err) {
-      console.error(err);
+      setMessage(errorText(err, "Couldn't delete the project."));
     } finally {
       setDeleting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-black text-white p-6">
-      {/* Top Bar */}
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">Projects ({projects.length})</h1>
-        <GradientButton
-          onClick={() => router.push("/jas-dashboard/projects/create")}
-        >
-          + Add New
-        </GradientButton>
-      </div>
+    <>
+      <PageHeader
+        title="Projects"
+        description={data ? `${projects.length} projects in your Work list. Higher priority shows first; below 55 goes under "Earlier and smaller projects".` : "Your Work list."}
+        actions={
+          <Link href="/jas-dashboard/projects/create" className="d-btn d-btn-primary">
+            <FiPlus size={16} />
+            Add project
+          </Link>
+        }
+      />
 
-      {/* Table */}
-      <div className="rounded-xl overflow-x-auto border border-zinc-800 shadow-lg bg-gradient-to-b from-zinc-950 to-zinc-900">
-        <table className="w-full text-left min-w-[600px] table-auto">
+      {message && <Notice>{message}</Notice>}
+      {error && <Notice tone="danger">Couldn&rsquo;t load projects. Refresh to try again.</Notice>}
+
+      <div className="d-table-wrap">
+        <table className="d-table d-fit-sm" style={{ minWidth: 640 }}>
           <thead>
-            <tr className="text-xs sm:text-sm text-zinc-400 uppercase tracking-wider bg-zinc-900 border-b border-zinc-800">
-              <th className="px-4 py-3 font-semibold">Name</th>
-              <th className="px-4 py-3 font-semibold">Cover Image</th>
-              <th className="px-4 py-3 font-semibold">Hero Image</th>
-              <th className="px-4 py-3 font-semibold">Priority</th>
-              <th className="px-4 py-3 font-semibold">Actions</th>
+            <tr>
+              <th>Project</th>
+              <th className="d-num">Priority</th>
+              <th className="d-num d-hide-sm">Skills</th>
+              <th className="d-hide-sm">Updated</th>
+              <th />
             </tr>
           </thead>
-          <tbody className="text-sm sm:text-base text-zinc-300">
-            {loading ? (
-              <tr>
-                <td colSpan={5} className="text-center p-6">
-                  <ActionLoader />
-                </td>
-              </tr>
-            ) : projects.length === 0 ? (
-              <tr>
-                <td colSpan={3} className="text-center p-4 text-zinc-500">
-                  No projects available
-                </td>
-              </tr>
-            ) : (
-              projects.map((project) => (
-                <tr
-                  key={project.id}
-                  className="border-b border-zinc-800 hover:bg-zinc-800 transition duration-200"
-                >
-                  <td className="px-4 py-2.5">{project.name}</td>
-                  <td className="px-4 py-2.5">
-                    <Image
-                      src={project.coverImage}
-                      alt={project.name}
-                      width={48}
-                      height={48}
-                      className="rounded object-cover"
-                    />
-                  </td>
-                  <td className="px-4 py-2.5">
-                    {project.heroImage ? (
-                      <Image
-                        src={project.heroImage}
-                        alt={project.name}
-                        width={48}
-                        height={48}
-                        className="rounded object-cover"
-                      />
-                    ) : (
-                      <span className="text-zinc-500 italic">N/A</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">{project.priority}</td>
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center gap-4">
-                      <button
-                        onClick={() => setViewProject(project)}
-                        className="text-blue-400 hover:text-blue-600 cursor-pointer transition"
-                        title="View Project"
-                      >
-                        <FaEye className="w-5 h-5" />
-                      </button>
-                      <button
-                        onClick={() =>
-                          router.push(
-                            `/jas-dashboard/projects/${project.id}/edit`,
-                          )
-                        }
-                        className="text-emerald-400 hover:text-emerald-600 cursor-pointer transition"
-                        title="Edit Project"
-                      >
-                        <FaEdit className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteId(project.id)}
-                        className="text-red-400 hover:text-red-600 cursor-pointer transition"
-                        title="Delete Project"
-                      >
-                        <FaTrash className="w-4 h-4" />
-                      </button>
+          <tbody>
+            {isLoading && <SkeletonRows cols={3} />}
+            {projects.map((project) => (
+              <tr key={project.id}>
+                <td>
+                  <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={project.coverImage} alt="" className="d-thumb d-hide-sm" loading="lazy" />
+                    <div style={{ minWidth: 0 }}>
+                      <p style={{ margin: 0, fontWeight: 500 }}>{project.name}</p>
+                      <p className="d-small d-subtle d-mono d-hide-sm" style={{ margin: 0 }}>
+                        /work/{project.slug}
+                      </p>
                     </div>
-                  </td>
-                </tr>
-              ))
-            )}
+                  </div>
+                </td>
+                <td className="d-num">
+                  <span className={project.priority < 55 ? "d-badge" : "d-badge d-badge-accent"}>{project.priority}</span>
+                </td>
+                <td className="d-num d-muted d-hide-sm">{project._count.skills}</td>
+                <td className="d-muted d-small d-hide-sm">{formatDate(project.updatedAt)}</td>
+                <td>
+                  <div className="d-actions">
+                    <button className="d-btn d-icon-btn d-hide-sm" aria-label={`Preview ${project.name}`} title="Preview" onClick={() => setViewId(project.id)}>
+                      <FiEye size={16} />
+                    </button>
+                    <a
+                      className="d-btn d-icon-btn d-hide-sm"
+                      href={`/work/${project.slug}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={`Open ${project.name} on the site`}
+                      title="Open on the site"
+                    >
+                      <FiExternalLink size={16} />
+                    </a>
+                    <Link
+                      className="d-btn d-icon-btn"
+                      href={`/jas-dashboard/projects/${project.id}/edit`}
+                      aria-label={`Edit ${project.name}`}
+                      title="Edit"
+                    >
+                      <FiEdit2 size={16} />
+                    </Link>
+                    <button
+                      className="d-btn d-icon-btn d-danger"
+                      aria-label={`Delete ${project.name}`}
+                      title="Delete"
+                      onClick={() => setToDelete(project)}
+                    >
+                      <FiTrash2 size={16} />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
+        {data && projects.length === 0 && (
+          <Empty title="Add your first project">It appears in the Work list on your site.</Empty>
+        )}
       </div>
 
-      {/* Delete Confirm Popup */}
-      {deleteId && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50"
-          onClick={() => setDeleteId(null)}
-        >
-          <div
-            className="backdrop-blur-md bg-white/10 border border-white/20 p-5 rounded-xl shadow-lg w-72"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-lg font-semibold mb-3 text-center">
-              Delete Project?
-            </h2>
-            <p className="text-sm text-gray-300 text-center mb-4">
-              This action cannot be undone.
-            </p>
-            <div className="flex justify-center gap-4">
-              <button
-                onClick={() => setDeleteId(null)}
-                disabled={deleting}
-                className={`px-4 py-1.5 rounded bg-zinc-700 hover:bg-zinc-600 cursor-pointer ${
-                  deleting ? "cursor-not-allowed opacity-50" : ""
-                }`}
-              >
-                Cancel
-              </button>
-              <GradientButton onClick={handleDelete} disabled={deleting}>
-                {deleting ? (
-                  <div className="flex items-center gap-2">
-                    <ActionLoader size={5} />
-                    Deleting...
-                  </div>
-                ) : (
-                  "Confirm"
-                )}
-              </GradientButton>
-            </div>
-          </div>
-        </div>
+      {viewId && <ProjectPreview id={viewId} onClose={() => setViewId(null)} />}
+      {toDelete && (
+        <ConfirmDialog
+          title={`Delete ${toDelete.name}?`}
+          description="It disappears from your site's Work list. This can't be undone."
+          confirmLabel="Delete project"
+          busy={deleting}
+          onConfirm={remove}
+          onClose={() => setToDelete(null)}
+        />
       )}
-
-      {/* View Project Modal */}
-      {viewProject && (
-        <div
-          className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
-          onClick={() => setViewProject(null)}
-        >
-          <div
-            className="bg-white/10 backdrop-blur-md border border-white/20 p-5 rounded-xl shadow-lg max-w-3xl w-full max-h-[90vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className="text-2xl font-bold mb-4">{viewProject.name}</h2>
-
-            {viewProject.coverImage && (
-              <div className="mb-4">
-                <Image
-                  src={viewProject.coverImage}
-                  alt={viewProject.name}
-                  width={400}
-                  height={200}
-                  className="rounded"
-                />
-              </div>
-            )}
-
-            {/* skills */}
-            {viewProject.skills?.length > 0 && (
-              <div className="mb-4">
-                <h3 className="text-lg font-semibold mb-2">Skills</h3>
-                <div className="flex flex-wrap gap-2">
-                  {viewProject.skills.map((skill) => (
-                    <div
-                      key={skill.id}
-                      className={`flex items-center gap-2 px-3 py-1 rounded-full border ${
-                        skill.needsBg
-                          ? "bg-gray-700 border-gray-600"
-                          : "bg-transparent border-gray-500"
-                      }`}
-                    >
-                      <Image
-                        src={skill.iconUrl}
-                        alt={skill.name}
-                        width={20}
-                        height={20}
-                        className="rounded"
-                      />
-                      <span className="text-sm">{skill.name}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {viewProject.link && (
-              <p className="mb-2">
-                Link:{" "}
-                <a
-                  href={viewProject.link}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-400 underline"
-                >
-                  {viewProject.link}
-                </a>
-              </p>
-            )}
-            {viewProject.gitLink && (
-              <p className="mb-4">
-                GitHub:{" "}
-                <a
-                  href={viewProject.gitLink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-blue-400 underline"
-                >
-                  {viewProject.gitLink}
-                </a>
-              </p>
-            )}
-
-            <div className="bg-gray-800 rounded-lg p-3">
-              <MarkdownPreview
-                source={viewProject.description}
-                className="prose prose-invert max-w-full no-bg"
-              />
-            </div>
-
-            <div className="flex justify-end mt-4">
-              <GradientButton onClick={() => setViewProject(null)}>
-                Close
-              </GradientButton>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    </>
   );
-};
-
-export default ProjectsPage;
+}
