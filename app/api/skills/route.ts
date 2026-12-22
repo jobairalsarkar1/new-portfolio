@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { isAdmin } from "@/lib/isAdmin";
 
 // GET all skills
 export async function GET() {
@@ -21,8 +21,7 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     // Authorization Check
-    const session = await auth();
-    if (!session?.user?.email || session?.user?.role !== "ADMIN") {
+    if (!(await isAdmin())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

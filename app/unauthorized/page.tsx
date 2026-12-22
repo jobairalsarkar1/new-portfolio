@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { signOut } from "next-auth/react";
 
 export default function Unauthorized() {
-  const router = useRouter();
-
   return (
     <div className="relative min-h-screen bg-[#0a0f1a] overflow-hidden">
       {/* Floating shapes */}
@@ -25,17 +23,17 @@ export default function Unauthorized() {
           </h1>
 
           <p className="text-xl text-gray-400 mb-8">
-            You are not authorized to access this page.
+            This account can&rsquo;t open the dashboard.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            {/* Go back button */}
+            {/* Switch account */}
             <button
-              onClick={() => router.back()}
+              onClick={() => signOut({ callbackUrl: "/sign-in" })}
               className="relative px-6 py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-lg font-medium transition-all group overflow-hidden"
             >
               <span className="relative z-10 flex items-center justify-center gap-2">
-                Go Back
+                Use another account
               </span>
               <span className="absolute inset-0 bg-gradient-to-r from-gray-600 to-gray-500 opacity-0 group-hover:opacity-100 transition-opacity" />
             </button>

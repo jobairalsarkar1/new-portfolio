@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/auth";
+import { isAdmin } from "@/lib/isAdmin";
 
 function generateSlug(name: string) {
   return name
@@ -16,9 +16,7 @@ function refreshPortfolio() {
 }
 
 async function requireAdmin() {
-  const session = await auth();
-
-  return Boolean(session?.user?.email && session?.user?.role === "ADMIN");
+  return isAdmin();
 }
 
 // GET one project

@@ -13,7 +13,18 @@ export const config = {
     Google,
   ],
   session: { strategy: "jwt" },
+  pages: { signIn: "/sign-in", error: "/sign-in" },
   callbacks: {
+    // This site has one owner, so new sign-ups are turned away. Only emails
+    // that already have an account here may sign in.
+    async signIn({ user }) {
+      if (!user.email) return false
+      const existing = await prisma.user.findUnique({
+        where: { email: user.email },
+        select: { id: true },
+      })
+      return Boolean(existing)
+    },
     async jwt({
       token,
       user,

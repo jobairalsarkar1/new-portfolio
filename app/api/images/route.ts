@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import cloudinary from "cloudinary";
 import type { UploadApiResponse } from "cloudinary";
-import { auth } from "@/auth";
+import { isAdmin } from "@/lib/isAdmin";
 
 // Cloudinary configuration
 cloudinary.v2.config({
@@ -32,8 +32,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     // Authorization Check
-    const session = await auth();
-    if (!session?.user?.email || session?.user?.role !== "ADMIN") {
+    if (!(await isAdmin())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -100,8 +99,7 @@ export async function POST(req: NextRequest) {
 // DELETE: remove image
 export async function DELETE(req: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email || session?.user?.role !== "ADMIN") {
+    if (!(await isAdmin())) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

@@ -2,12 +2,12 @@ import { signIn } from "@/auth";
 import Image from "next/image";
 import React from "react";
 
-export default function SignInWithGoogle() {
+export default function SignInWithGoogle({ redirectTo }: { redirectTo: string }) {
   return (
     <form
       action={async () => {
         "use server";
-        await signIn("google", { redirectTo: "/jas-dashboard" });
+        await signIn("google", { redirectTo });
       }}
       className="flex-1"
     >
