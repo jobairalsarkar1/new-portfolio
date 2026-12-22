@@ -13,6 +13,7 @@ import {
   FaSignOutAlt,
   FaImages,
   FaEnvelope,
+  FaPrint,
 } from "react-icons/fa";
 import clsx from "clsx";
 import { useSession, signOut } from "next-auth/react";
@@ -58,6 +59,11 @@ export default function DashboardSidebar({
       title: "Messages",
       icon: <FaEnvelope size={20} />,
       href: "/jas-dashboard/messages",
+    },
+    {
+      title: "Print box",
+      icon: <FaPrint size={20} />,
+      href: "/jas-dashboard/print",
     },
     {
       title: "Blogs",

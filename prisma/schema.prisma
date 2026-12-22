@@ -2,11 +2,11 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
- 
+
 generator client {
   provider = "prisma-client-js"
 }
- 
+
 model User {
   id            String          @id @default(cuid())
   name          String?
@@ -18,8 +18,8 @@ model User {
   // Optional for WebAuthn support
   Authenticator Authenticator[]
 
-  role          Role            @default(CLIENT)
- 
+  role Role @default(CLIENT)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -29,7 +29,7 @@ enum Role {
   HELPER
   CLIENT
 }
- 
+
 model Account {
   userId            String
   type              String
@@ -42,33 +42,33 @@ model Account {
   scope             String?
   id_token          String?
   session_state     String?
- 
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
- 
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
- 
+
   @@id([provider, providerAccountId])
 }
- 
+
 model Session {
   sessionToken String   @unique
   userId       String
   expires      DateTime
   user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
- 
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
- 
+
 model VerificationToken {
   identifier String
   token      String
   expires    DateTime
- 
+
   @@id([identifier, token])
 }
- 
+
 // Optional for WebAuthn support
 model Authenticator {
   credentialID         String  @unique
@@ -79,22 +79,22 @@ model Authenticator {
   credentialDeviceType String
   credentialBackedUp   Boolean
   transports           String?
- 
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
- 
+
   @@id([userId, credentialID])
 }
 
 model Skill {
-  id       String    @id @default(cuid())
+  id       String   @id @default(cuid())
   name     String
   iconUrl  String
-  needsBg  Boolean?  @default(false)
-  priority Int       @default(0)
+  needsBg  Boolean? @default(false)
+  priority Int      @default(0)
 
-  projects Project[] @relation("ProjectSkills")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  projects  Project[] @relation("ProjectSkills")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 }
 
 model Project {
@@ -133,4 +133,53 @@ model ContactMessage {
   error          String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+// Private print box: files kept as private Cloudinary assets and opened at a
+// print shop with one-time codes.
+model PrintFile {
+  id           String         @id @default(cuid())
+  name         String
+  fileName     String
+  size         Int
+  publicId     String         @unique
+  resourceType String
+  format       String?
+  hidden       Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  codes        PrintCode[]
+  sessions     PrintSession[]
+}
+
+// Only a keyed hash of each code is stored. fileId is set for a code made
+// for one hidden file; card codes leave it empty.
+model PrintCode {
+  id          String         @id @default(cuid())
+  codeHash    String         @unique
+  fileId      String?
+  file        PrintFile?     @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  usedAt      DateTime?
+  cancelledAt DateTime?
+  createdAt   DateTime       @default(now())
+  sessions    PrintSession[]
+}
+
+model PrintSession {
+  id        String     @id @default(cuid())
+  tokenHash String     @unique
+  codeId    String
+  code      PrintCode  @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  fileId    String?
+  file      PrintFile? @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  endedAt   DateTime?
+  createdAt DateTime   @default(now())
+}
+
+model PrintFailure {
+  id        String   @id @default(cuid())
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

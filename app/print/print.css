@@ -1,0 +1,216 @@
+/* The print box is used on shared shop computers with old monitors, so it
+   stays light, large and plain, whatever the shop's system theme. */
+
+html:has(.pb) {
+  background: #f3f2ee;
+  color-scheme: light;
+}
+
+.pb {
+  --bg: #f3f2ee;
+  --raised: #faf9f6;
+  --fg: #141413;
+  --muted: #57554f;
+  --line: rgba(20, 20, 19, 0.14);
+  --accent: #e4572e;
+  --accent-ink: #b63f1a;
+  --danger: #b42318;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+.pb-wrap {
+  width: min(100% - 32px, 760px);
+  margin: 0 auto;
+  padding: clamp(40px, 10vh, 96px) 0 64px;
+}
+
+.pb-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 28px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.pb-brand i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.pb h1 {
+  margin: 0 0 8px;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.pb-sub {
+  margin: 0;
+  color: var(--muted);
+}
+
+.pb-center {
+  text-align: center;
+}
+
+.pb-boxes {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.pb-boxes input {
+  width: 64px;
+  height: 76px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--fg);
+  font: 600 34px ui-monospace, "SFMono-Regular", Menlo, monospace;
+  text-align: center;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.pb-boxes input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(228, 87, 46, 0.15);
+}
+
+.pb-error {
+  min-height: 26px;
+  margin: 16px 0 0;
+  color: var(--danger);
+  font-size: 16px;
+}
+
+.pb-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 22px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pb-button:hover {
+  border-color: var(--fg);
+}
+
+.pb-button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.pb-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.pb-primary:hover {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+}
+
+.pb-track {
+  height: 4px;
+  margin-bottom: 28px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.pb-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 1s linear;
+}
+
+.pb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.pb-time {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+
+.pb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 14px;
+}
+
+.pb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raised);
+}
+
+.pb-card strong {
+  display: block;
+  font-size: 19px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pb-card .pb-sub {
+  font-size: 15px;
+}
+
+.pb-card .pb-button {
+  margin-top: auto;
+}
+
+.pb-empty {
+  padding: 32px;
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.pb-note {
+  min-height: 24px;
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+@media (max-width: 420px) {
+  .pb-boxes input {
+    width: 54px;
+    height: 66px;
+    font-size: 28px;
+  }
+}
